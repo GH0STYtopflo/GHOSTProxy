@@ -140,9 +140,9 @@ GhostProxy is built with these core principles:
 - [x] Address parsing (IPv4, IPv6, domain)
 - [x] TCP relay
 - [x] Concurrent connection handling
+- [x] Username/password authentication
 
 ### Planned 🚧
-- [ ] Username/password authentication
 - [ ] Configuration file management
 - [ ] Structured logging (JSON output)
 - [ ] Graceful shutdown with connection draining
