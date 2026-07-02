@@ -1,34 +1,39 @@
 package ai.ghosty.server;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 
 public class Server {
-    private static final String HOSTNAME = "127.0.0.1";
+    private static final String LISTEN_ADDR = "127.0.0.1";
     private static final int PORT = 10888;
 
     public static void start() {
         try (ServerSocket listener = new ServerSocket())  {
-            listener.bind(new InetSocketAddress(HOSTNAME, PORT));
-            System.out.println("Listening on port " + listener.getLocalPort());
+            listener.bind(new InetSocketAddress(LISTEN_ADDR, PORT));
+            System.out.println("Listening on localhost:" + listener.getLocalPort());
             listen(listener);
         }
         catch (Exception e) {
-            System.err.println("Could not bind " + HOSTNAME + ":" + PORT + " to server socket" + e.getMessage());
+            System.err.println("Could not bind " + LISTEN_ADDR + ":" + PORT + " to server socket" + e.getMessage());
         }
     }
 
     private static void listen(ServerSocket listener) {
-        if (listener == null || listener.isClosed() || !listener.isBound())  return;
+        if (listener == null) {
+            System.err.println("Listener is null!!!");
+            return;
+        }
 
         while (true) {
+            if (listener.isClosed() || !listener.isBound()) {
+                System.err.println("Listener is not bound or closed. Shutting down...");
+            }
             try {
                 Socket clientSocket = listener.accept();
+
+                System.out.println("Accepted tcp connection from " + clientSocket.getRemoteSocketAddress() + " on " + clientSocket.getLocalSocketAddress());
                 if (!clientSocket.isBound()) continue;
 
                 Thread.startVirtualThread(() -> {
@@ -38,10 +43,8 @@ public class Server {
                         e.printStackTrace();
                     }
                 });
+
             } catch (IOException e) {
-                e.printStackTrace();
-            }
-            catch (Exception e) {
                 e.printStackTrace();
             }
         }
@@ -49,17 +52,19 @@ public class Server {
 
     private static void handler(Socket clientSocket) throws Exception {
         if (clientSocket == null) {throw new Exception("Client socket is null");}
-        socksHandShake(clientSocket);
+        Negotiation.handshake(clientSocket.getInputStream(), clientSocket.getOutputStream());
 
-        SOCKSReq req = new SOCKSReq(clientSocket.getInputStream());
-        InetAddress hostname = req.getHostname();
+        SocksRequest req = new SocksRequest(clientSocket.getInputStream());
+        String destination = req.getDestination();
         int port = req.getPort();
-        if (hostname == null) throw new Exception("Hostname is null");
-        System.out.println("Address: " + hostname.getHostName() + ":" + port);
 
-        if (hostname == null) throw new Exception("Hostname is null");
+        if (destination == null) throw new Exception("Hostname is null");
+        if (port == -1) throw new Exception("Port is null");
 
-        try (Socket serverSocket = new Socket(hostname, port)) {
+        System.out.println("Address: " + destination + ":" + port);
+
+
+        try (Socket serverSocket = new Socket(destination, port)) {
             byte[] success = {0x5, 0x0, 0x0, 0x1, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0};
             clientSocket.getOutputStream().write(success);
             clientSocket.getOutputStream().flush();
@@ -67,30 +72,11 @@ public class Server {
             Relay downToUp = new Relay(clientSocket, serverSocket);
             Relay upToDown = new Relay(serverSocket, clientSocket);
 
-            Thread thread = Thread.startVirtualThread(downToUp::handle);
+            Thread thread = Thread.startVirtualThread(downToUp::relay);
 
-            upToDown.handle();
+            upToDown.relay();
             thread.join();
         } catch (Exception e) {
-            e.printStackTrace();
-        }
-    }
-
-    private static void socksHandShake(Socket socket) {
-        try {
-            InputStream in = socket.getInputStream();
-            OutputStream out = socket.getOutputStream();
-            if (in.read() != 5) {return;}
-            else {
-                int nMethods = in.read();
-                byte[] methods = in.readNBytes(nMethods);
-
-                out.write(new byte[]{0x05, 0x00});
-                out.flush();
-                System.out.println("SOCKS5 handshake successful");
-            }
-        }
-        catch (IOException e) {
             e.printStackTrace();
         }
     }

@@ -11,10 +11,10 @@ public class Relay {
     public Relay(Socket source, Socket destination) {
         this.source = source;
         this.destination = destination;
-        this.buffer = new byte[16384];
+        this.buffer = new byte[4096];
     }
 
-    public void handle() {
+    public void relay() {
         try {
             while (true) {
                 int bRead = source.getInputStream().read(this.buffer);
